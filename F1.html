@@ -211,8 +211,6 @@ new GLTFLoader().load("./Sin_nombre.glb", gltf => {
      // 🔵 Reducir tamaño del modelo
     model.scale.set(0.05, 0.05, 0.05); // la mitad del tamaño original
 
-
-
     // Crear mixer
     mixer = new THREE.AnimationMixer(model);
 
@@ -241,9 +239,6 @@ function animar() {
     renderer.render(scene, camera);
 }
 animar();
-
-
-
 
     window.addEventListener("resize", () => {
         camera.aspect = window.innerWidth / window.innerHeight;
