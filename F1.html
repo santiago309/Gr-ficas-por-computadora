@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>F1 Control</title>
+
+    <style>
+        body { margin:0; overflow:hidden; background:black; }
+        #tipoLlanta {
+            position:absolute;
+            top:40px;
+            right:500px;
+            font-size:48px;
+            font-family:Arial;
+            color:white;
+            font-weight:bold;
+            z-index:50;
+        }
+    </style>
+
+    <!-- THREE.JS -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "./build/three.module.js"
+            }
+        }
+    </script>
+
+    <!-- XLSX -->
+    <script src="https://unpkg.com/xlsx/dist/xlsx.full.min.js"></script>
+</head>
+
+<body>
+
+<!-- 🔵 TIPO DE NEUMÁTICO ARRIBA A LA DERECHA -->
+<div id="tipoLlanta">---</div>
+
+<!-- 🔵 PANEL IZQUIERDO -->
+<div id="hud" style="
+    position:absolute; top:40px; left:20px; color:white; font-family:Arial; font-size:22px; z-index:10;
+">
+    <b>Temperatura:</b> <span id="tempValue">0°C</span>
+    <div style="position:relative; margin-top:10px;">
+        <img src="data:image/svg+xml,
+%3Csvg xmlns='http://www.w3.org/2000/svg' width='50' height='220'%3E
+  %3Cdefs%3E
+    %3ClinearGradient id='temp3d' x1='0' y1='0' x2='1' y2='0'%3E
+      %3Cstop offset='0%' stop-color='%23ffffff' stop-opacity='0.4'/%3E
+      %3Cstop offset='20%' stop-color='%23cccccc' stop-opacity='0.1'/%3E
+      %3Cstop offset='50%' stop-color='transparent'/%3E
+      %3Cstop offset='100%' stop-color='%23000000' stop-opacity='0.4'/%3E
+    %3C/linearGradient%3E
+
+    %3ClinearGradient id='tempColor' x1='0' y1='0' x2='0' y2='1'%3E
+      %3Cstop offset='0%' stop-color='red'/%3E
+      %3Cstop offset='20%' stop-color='orange'/%3E
+      %3Cstop offset='50%' stop-color='yellow'/%3E
+      %3Cstop offset='80%' stop-color='lime'/%3E
+      %3Cstop offset='100%' stop-color='blue'/%3E
+    %3C/linearGradient%3E
+  %3C/defs%3E
+
+  %3Crect width='50' height='220' rx='10' fill='url(%23tempColor)'/%3E
+  %3Crect width='50' height='220' rx='10' fill='url(%23temp3d)'/%3E
+%3C/svg%3E" />
+
+        <div id="arrowTemp" style="
+            position:absolute; left:45px;
+            width:0; height:0;
+            border-top:10px solid transparent;
+            border-bottom:10px solid transparent;
+            border-left:15px solid white;
+        "></div>
+    </div>
+
+    <br>
+
+    <b>Desgaste:</b> <span id="wearValue">0%</span>
+    <div style="position:relative; margin-top:10px;">
+<img src="data:image/svg+xml,
+%3Csvg xmlns='http://www.w3.org/2000/svg' width='50' height='220'%3E
+  %3Cdefs%3E
+    %3ClinearGradient id='wear3d' x1='0' y1='0' x2='1' y2='0'%3E
+      %3Cstop offset='0%' stop-color='%23ffffff' stop-opacity='0.4'/%3E
+      %3Cstop offset='20%' stop-color='%23cccccc' stop-opacity='0.1'/%3E
+      %3Cstop offset='50%' stop-color='transparent'/%3E
+      %3Cstop offset='100%' stop-color='%23000000' stop-opacity='0.4'/%3E
+    %3C/linearGradient%3E
+
+    %3ClinearGradient id='wearColor' x1='0' y1='0' x2='0' y2='1'%3E
+      %3Cstop offset='0%' stop-color='red'/%3E
+      %3Cstop offset='100%' stop-color='green'/%3E
+    %3C/linearGradient%3E
+  %3C/defs%3E
+
+  %3Crect width='50' height='220' rx='10' fill='url(%23wearColor)'/%3E
+  %3Crect width='50' height='220' rx='10' fill='url(%23wear3d)'/%3E
+%3C/svg%3E" />
+        <div id="arrowWear" style="
+            position:absolute; left:45px;
+            width:0; height:0;
+            border-top:10px solid transparent;
+            border-bottom:10px solid transparent;
+            border-left:15px solid white;
+        "></div>
+    </div>
+</div>
+
+
+<script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from './examples/jsm/controls/OrbitControls.js';
+    import { GLTFLoader } from './examples/jsm/loaders/GLTFLoader.js';
+
+    // =====================================================
+    //   🔵 VARIABLES GLOBALES
+    // =====================================================
+    let datosExcel = [];
+    let filaActual = 0;
+    let tipoLlanta = "---";
+
+    // =====================================================
+    //   🔵 CARGAR EXCEL UNA SOLA VEZ
+    // =====================================================
+    async function cargarExcel() {
+        try {
+            const archivo = await fetch("./datos_llanta.xlsx").then(r => r.arrayBuffer());
+            const workbook = XLSX.read(archivo);
+            const sheet = workbook.Sheets[workbook.SheetNames[0]];
+            datosExcel = XLSX.utils.sheet_to_json(sheet);
+
+            console.log("Excel cargado:", datosExcel);
+        } catch (e) {
+            console.error("Error cargando Excel:", e);
+        }
+    }
+
+    // =====================================================
+    //   🔵 ACTUALIZAR INDICADORES
+    // =====================================================
+    function actualizarUI() {
+        if (datosExcel.length === 0) return;
+
+        const fila = datosExcel[filaActual];
+
+        // Detectar si es fila con tipo de neumático
+        if (typeof fila.Temperatura === "string") {
+            tipoLlanta = fila.Temperatura; // Blandos / Medios / Duros
+            document.getElementById("tipoLlanta").innerText = tipoLlanta;
+        }
+
+        // Leer valores numéricos
+        let temp = parseFloat(fila.Temperatura) || 0;
+        let wear = parseFloat(fila.Desgaste) || 0;
+
+        // Mostrar números
+        document.getElementById("tempValue").innerText = temp + "°C";
+        document.getElementById("wearValue").innerText = wear + "%";
+
+        // Flechas
+        document.getElementById("arrowTemp").style.top = (200 - (temp / 120) * 200) + "px";
+        document.getElementById("arrowWear").style.top = (200 - (wear / 100) * 200) + "px";
+
+        // Avanzar fila
+        filaActual++;
+        if (filaActual >= datosExcel.length) filaActual = 0;
+    }
+
+
+    // =====================================================
+    //   🔵 INICIAR SIMULACIÓN
+    // =====================================================
+    async function iniciar() {
+        await cargarExcel();
+        actualizarUI();
+        setInterval(actualizarUI, 6000);
+    }
+    iniciar();
+
+    // =====================================================
+    //   🔵 THREE.JS
+    // =====================================================
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+    camera.position.set(3, 1, 0);
+
+    const renderer = new THREE.WebGLRenderer({ antialias:true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    document.body.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.4));
+
+    const dir = new THREE.DirectionalLight(0xffffff, 1);
+    dir.position.set(5, 10, 7);
+    scene.add(dir);
+
+    let model = null;
+
+    
+let mixer = null;
+let actions = [];
+
+new GLTFLoader().load("./Sin_nombre.glb", gltf => {
+    model = gltf.scene;
+    scene.add(model);
+     // 🔵 Reducir tamaño del modelo
+    model.scale.set(0.05, 0.05, 0.05); // la mitad del tamaño original
+
+
+
+    // Crear mixer
+    mixer = new THREE.AnimationMixer(model);
+
+    // Activar todas las animaciones en bucle
+    gltf.animations.forEach((clip, i) => {
+        const action = mixer.clipAction(clip);
+        action.loop = THREE.LoopRepeat;   // repetir indefinidamente
+        action.play();
+        actions.push(action);
+        console.log("Animación activada:", clip.name || "Animación " + i);
+    });
+});
+
+const clock = new THREE.Clock();
+
+function animar() {
+    requestAnimationFrame(animar);
+
+    const delta = clock.getDelta();
+    if (mixer) mixer.update(delta);
+
+    // 🔵 Mantener la rotación manual
+    if (model) model.rotation.y += 0.001;
+
+    controls.update();
+    renderer.render(scene, camera);
+}
+animar();
+
+
+
+
+    window.addEventListener("resize", () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+</script>
+</body>
+</html>
